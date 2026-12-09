@@ -274,8 +274,34 @@ bot.on('follow', async (event) => {
   await event.reply(HELP).catch(console.error)
 })
 
-bot.listen('/', 3000, () => {
-  console.log('機器人啟動')
+// ========== 保持清醒 (給 Render 免費方案用) ==========
+// Render 免費主機 15 分鐘沒收到請求就會休眠，休眠時 setTimeout 不會執行。
+// 所以每 10 分鐘打一次自己的公開網址，讓 Render 以為一直有人來訪。
+// RENDER_EXTERNAL_URL 是 Render 自動提供的環境變數 (例如 https://xxx.onrender.com)，
+// 本機沒有這個變數，就不會執行。
+const KEEP_ALIVE_URL = process.env.RENDER_EXTERNAL_URL
+const KEEP_ALIVE_MS = 10 * 60 * 1000
+
+const startKeepAlive = () => {
+  if (!KEEP_ALIVE_URL) return
+  console.log(`保持清醒：每 10 分鐘打一次 ${KEEP_ALIVE_URL}`)
+  setInterval(async () => {
+    try {
+      // linebot 只認得 POST /，GET 會回 404，但只要請求有送到 Render 就算數，
+      // 所以不管回什麼狀態碼都當作成功
+      const res = await axios.get(KEEP_ALIVE_URL, { validateStatus: () => true })
+      console.log(`保持清醒 ping → ${res.status}`)
+    } catch (error) {
+      console.error('保持清醒 ping 失敗', error.message)
+    }
+  }, KEEP_ALIVE_MS)
+}
+
+// Render 會用環境變數 PORT 指定埠號，本機沒有就用 3000
+const PORT = process.env.PORT || 3000
+bot.listen('/', PORT, () => {
+  console.log(`機器人啟動 (port ${PORT})`)
+  startKeepAlive()
   if (TEST_MODE) {
     console.log('⚠️ 測試模式：每 1 分鐘推播一次')
     setInterval(() => pushToSubscribers().catch(console.error), 60 * 1000)
